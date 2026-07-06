@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  memberships      BoardMembership[]
+  comments         Comment[]
+  mentionsReceived Mention[]         @relation("MentionsReceived")
+  assignedCards    Card[]            @relation("AssignedCards")
+
+  @@map("users")
+}
+
+model Board {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  memberships BoardMembership[]
+  columns     Column[]
+
+  @@map("boards")
+}
+
+model BoardMembership {
+  id        String   @id @default(uuid())
+  boardId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@map("board_memberships")
+}
+
+model Column {
+  id      String @id @default(uuid())
+  boardId String
+  name    String
+  order   Int
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards Card[]
+
+  @@map("columns")
+}
+
+model Card {
+  id          String   @id @default(uuid())
+  columnId    String
+  title       String
+  description String   @default("")
+  assigneeId  String?
+  order       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  column   Column    @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  assignee User?     @relation("AssignedCards", fields: [assigneeId], references: [id])
+  comments Comment[]
+
+  @@map("cards")
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  cardId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  card     Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  author   User      @relation(fields: [authorId], references: [id])
+  mentions Mention[]
+
+  @@map("comments")
+}
+
+model Mention {
+  id              String   @id @default(uuid())
+  commentId       String
+  mentionedUserId String
+  createdAt       DateTime @default(now())
+
+  comment       Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  mentionedUser User    @relation("MentionsReceived", fields: [mentionedUserId], references: [id], onDelete: Cascade)
+
+  @@map("mentions")
+}
