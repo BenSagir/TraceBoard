@@ -8,3 +8,6 @@ coverage/
 .DS_Store
 apps/*/node_modules/
 apps/*/dist/
+
+# Personal interview-prep notes, not part of the submission
+PROJECT_WALKTHROUGH.md

@@ -5,6 +5,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateCardDto } from './dto/create-card.dto';
 import { UpdateCardDto } from './dto/update-card.dto';
 
+export interface ReorderResult {
+  columnId: string;
+  cardIds: string[];
+}
+
 type CardWithAssignee = Card & { assignee: User | null };
 
 @Injectable()
@@ -105,6 +110,38 @@ export class CardsService {
     });
 
     return this.toDto(updated);
+  }
+
+  async reorderColumn(columnId: string, cardIds: string[], userId: string): Promise<ReorderResult> {
+    const column = await this.getColumnOrThrow(columnId);
+    await this.membership.assertMember(column.boardId, userId);
+
+    if (cardIds.length === 0) {
+      return { columnId, cardIds };
+    }
+
+    const cards = await this.prisma.card.findMany({
+      where: { id: { in: cardIds } },
+      include: { column: true },
+    });
+    if (cards.length !== cardIds.length) {
+      throw new NotFoundException('One or more cards not found');
+    }
+    const crossBoardCard = cards.find((c) => c.column.boardId !== column.boardId);
+    if (crossBoardCard) {
+      throw new ForbiddenException('Cannot move a card to a different board');
+    }
+
+    await this.prisma.$transaction(
+      cardIds.map((cardId, index) =>
+        this.prisma.card.update({
+          where: { id: cardId },
+          data: { columnId, order: index },
+        }),
+      ),
+    );
+
+    return { columnId, cardIds };
   }
 
   private toDto(card: CardWithAssignee) {

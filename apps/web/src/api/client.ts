@@ -60,4 +60,9 @@ export const api = {
   listComments: (cardId: string) => request<Comment[]>(`/cards/${cardId}/comments`),
   createComment: (cardId: string, body: string) =>
     request<Comment>(`/cards/${cardId}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
+  reorderColumn: (columnId: string, cardIds: string[]) =>
+    request<{ columnId: string; cardIds: string[] }>(`/columns/${columnId}/reorder`, {
+      method: 'PATCH',
+      body: JSON.stringify({ cardIds }),
+    }),
 };

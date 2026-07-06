@@ -9,6 +9,10 @@ describe('TraceBoard API (e2e)', () => {
   let aliceToken: string;
   let bobToken: string;
   let firstCardId: string;
+  let boardId: string;
+  let firstColumnId: string;
+  let firstColumnCardIds: string[];
+  let secondColumnId: string;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -36,11 +40,15 @@ describe('TraceBoard API (e2e)', () => {
       .set('Authorization', `Bearer ${aliceToken}`)
       .expect(200);
 
+    boardId = boards.body[0].id;
     const boardDetail = await request(app.getHttpServer())
-      .get(`/boards/${boards.body[0].id}`)
+      .get(`/boards/${boardId}`)
       .set('Authorization', `Bearer ${aliceToken}`)
       .expect(200);
     firstCardId = boardDetail.body.columns[0].cards[0].id;
+    firstColumnId = boardDetail.body.columns[0].id;
+    firstColumnCardIds = boardDetail.body.columns[0].cards.map((c: { id: string }) => c.id);
+    secondColumnId = boardDetail.body.columns[1].id;
   });
 
   afterAll(async () => {
@@ -94,6 +102,54 @@ describe('TraceBoard API (e2e)', () => {
         .send({ body: 'looping in @alice on this' })
         .expect(201);
       expect(res.body.body).toContain('@alice');
+    });
+  });
+
+  describe('PATCH /columns/:id/reorder', () => {
+    it('rejects requests without a token', () => {
+      return request(app.getHttpServer())
+        .patch(`/columns/${firstColumnId}/reorder`)
+        .send({ cardIds: firstColumnCardIds })
+        .expect(401);
+    });
+
+    it('rejects an unknown card id', () => {
+      return request(app.getHttpServer())
+        .patch(`/columns/${firstColumnId}/reorder`)
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .send({ cardIds: ['00000000-0000-0000-0000-000000000000'] })
+        .expect(404);
+    });
+
+    it('persists a new card order within a column', async () => {
+      const reversed = [...firstColumnCardIds].reverse();
+      await request(app.getHttpServer())
+        .patch(`/columns/${firstColumnId}/reorder`)
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .send({ cardIds: reversed })
+        .expect(200);
+
+      const board = await request(app.getHttpServer())
+        .get(`/boards/${boardId}`)
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .expect(200);
+      const reorderedColumn = board.body.columns.find((c: { id: string }) => c.id === firstColumnId);
+      expect(reorderedColumn.cards.map((c: { id: string }) => c.id)).toEqual(reversed);
+    });
+
+    it('moves a card into a different column', async () => {
+      const movedCardId = firstColumnCardIds[0];
+      await request(app.getHttpServer())
+        .patch(`/columns/${secondColumnId}/reorder`)
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .send({ cardIds: [movedCardId] })
+        .expect(200);
+
+      const card = await request(app.getHttpServer())
+        .get(`/cards/${movedCardId}`)
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .expect(200);
+      expect(card.body.columnId).toBe(secondColumnId);
     });
   });
 });

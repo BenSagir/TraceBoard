@@ -1,20 +1,24 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
+import type { ColumnTheme } from '../columnThemes';
 import type { ColumnData } from '../types';
 import { CardItem } from './CardItem';
 
 interface Props {
   column: ColumnData;
-  allColumns: { id: string; name: string }[];
+  theme: ColumnTheme;
   onOpenCard: (cardId: string) => void;
   onRefresh: () => void;
 }
 
-export function Column({ column, allColumns, onOpenCard, onRefresh }: Props) {
+export function Column({ column, theme, onOpenCard, onRefresh }: Props) {
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { setNodeRef, isOver } = useDroppable({ id: column.id });
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
@@ -33,17 +37,27 @@ export function Column({ column, allColumns, onOpenCard, onRefresh }: Props) {
   };
 
   return (
-    <div className="flex w-72 shrink-0 flex-col rounded-lg bg-slate-100 p-3">
+    <div
+      ref={setNodeRef}
+      className={`flex w-72 shrink-0 flex-col rounded-lg border p-3 transition-shadow ${theme.bg} ${theme.border} ${
+        isOver ? `ring-2 ${theme.ring}` : ''
+      }`}
+    >
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-700">{column.name}</h2>
+        <div className="flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
+          <h2 className={`text-sm font-semibold ${theme.header}`}>{column.name}</h2>
+        </div>
         <span className="text-xs text-slate-400">{column.cards.length}</span>
       </div>
 
-      <div className="flex flex-col gap-2">
-        {column.cards.map((card) => (
-          <CardItem key={card.id} card={card} allColumns={allColumns} onOpen={() => onOpenCard(card.id)} onRefresh={onRefresh} />
-        ))}
-      </div>
+      <SortableContext items={column.cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+        <div className="flex min-h-[48px] flex-col gap-2">
+          {column.cards.map((card) => (
+            <CardItem key={card.id} card={card} onOpen={() => onOpenCard(card.id)} />
+          ))}
+        </div>
+      </SortableContext>
 
       <form onSubmit={handleAdd} className="mt-3 flex flex-col gap-1">
         <input
